@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unificador de PDF</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --ink:#0F1222;
+    --blue:#1433A8;
+    --blue-soft:#EEF1FB;
+    --bg:#F7F7F8;
+    --surface:#FFFFFF;
+    --line:#E6E7EB;
+    --muted:#8A8D98;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+    background:var(--bg);color:var(--ink);
+    padding:48px 16px 80px;line-height:1.5;
+  }
+  .wrap{max-width:680px;margin:0 auto}
+
+  .top{margin-bottom:36px}
+  .top .kicker{
+    font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;
+    font-size:.7rem;letter-spacing:.22em;color:var(--blue);text-transform:uppercase;
+  }
+  .top h1{font-size:1.7rem;font-weight:650;letter-spacing:-.02em;margin-top:6px}
+  .top p{color:var(--muted);font-size:.88rem;margin-top:4px}
+
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:28px;margin-bottom:20px;
+  }
+  .card h2{
+    font-size:.72rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:22px;display:flex;align-items:center;gap:10px;
+  }
+  .card h2 .dot{width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 20px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field.full{grid-column:1/-1}
+  label{font-size:.78rem;font-weight:550;color:var(--ink)}
+  input[type=text],input[type=date],input[type=month],input[type=number],select,textarea{
+    font:inherit;font-size:.92rem;color:var(--ink);
+    background:var(--bg);border:1px solid var(--line);border-radius:9px;
+    padding:10px 12px;outline:none;transition:border-color .15s, box-shadow .15s;
+    width:100%;appearance:none;
+  }
+  textarea{resize:vertical;min-height:74px;line-height:1.45}
+  select{
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' stroke='%238A8D98' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 14px center;cursor:pointer;
+  }
+  input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft);background:#fff}
+  input::placeholder,textarea::placeholder{color:#B7B9C2}
+
+  .seg{display:flex;flex-wrap:wrap;gap:8px}
+  .seg input{display:none}
+  .seg span{
+    display:inline-block;padding:8px 16px;border:1px solid var(--line);border-radius:999px;
+    font-size:.85rem;cursor:pointer;background:var(--surface);color:var(--ink);
+    transition:all .15s;user-select:none;
+  }
+  .seg span:hover{border-color:var(--blue)}
+  .seg input:checked + span{background:var(--blue);border-color:var(--blue);color:#fff}
+
+  .cond{display:none;margin-top:12px}
+  .cond.on{display:flex;gap:10px;align-items:center;flex-wrap:wrap;animation:fade .2s ease}
+  .cond .lbl{font-size:.82rem;color:var(--muted)}
+  .cond input[type=number]{width:84px;text-align:center}
+  .cond input[type=text]{max-width:280px}
+  .cond input[type=month]{max-width:200px}
+  @keyframes fade{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+  .drop{
+    border:1.5px dashed var(--line);border-radius:var(--radius);
+    padding:34px 20px;text-align:center;cursor:pointer;
+    color:var(--muted);font-size:.88rem;transition:all .15s;
+  }
+  .drop:hover,.drop.over{border-color:var(--blue);background:var(--blue-soft);color:var(--blue)}
+  .drop b{color:var(--blue);font-weight:600}
+
+  /* ---------- galeria de PDFs com prévia lado a lado ---------- */
+  ul.lista{
+    list-style:none;margin-top:16px;
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;
+  }
+  ul.lista li{
+    display:flex;flex-direction:column;align-items:center;gap:8px;
+    background:var(--bg);border:1px solid var(--line);border-radius:12px;
+    padding:12px 10px;cursor:grab;transition:box-shadow .15s, border-color .15s, transform .15s;
+    position:relative;
+  }
+  ul.lista li:hover{border-color:#C9CEDD;box-shadow:0 3px 10px rgba(15,18,34,.07)}
+  ul.lista li:active{cursor:grabbing}
+  ul.lista li.drag{opacity:.35;transform:scale(.97)}
+  ul.lista li.alvo{border-color:var(--blue);background:var(--blue-soft)}
+  .thumb{
+    width:100%;max-width:120px;aspect-ratio:1/1.38;border:1px solid var(--line);border-radius:6px;
+    background:#fff;object-fit:cover;object-position:top;cursor:zoom-in;
+    box-shadow:0 1px 3px rgba(15,18,34,.08);
+  }
+  .thumb.ph{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.62rem}
+  .info{width:100%;display:flex;flex-direction:column;gap:1px;text-align:center;min-width:0}
+  .nm{font-weight:550;font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pg{color:var(--muted);font-size:.7rem}
+  .num{
+    font-family:'SF Mono',Consolas,'Courier New',monospace;
+    position:absolute;top:8px;left:8px;z-index:2;
+    width:24px;height:24px;border-radius:8px;background:var(--blue);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:.72rem;
+    box-shadow:0 1px 4px rgba(15,18,34,.25);
+  }
+  .ac{display:flex;gap:4px;justify-content:center}
+  .ac button{
+    font:inherit;width:27px;height:27px;border:none;border-radius:7px;cursor:pointer;
+    background:#fff;border:1px solid var(--line);color:var(--muted);font-size:.8rem;transition:all .12s;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .ac button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+  .ac button:disabled{opacity:.25;cursor:default}
+  .ac .rm:hover{background:#FCE9E9;border-color:#B42318;color:#B42318}
+  .dica{
+    display:none;margin-top:10px;font-size:.74rem;color:var(--muted);text-align:center;
+  }
+  .dica.on{display:block}
+
+  /* modal de prévia */
+  .modal{
+    display:none;position:fixed;inset:0;background:rgba(15,18,34,.6);
+    z-index:50;align-items:center;justify-content:center;padding:24px;
+  }
+  .modal.on{display:flex}
+  .modal img{
+    max-width:min(560px,92vw);max-height:88vh;border-radius:10px;background:#fff;
+    box-shadow:0 20px 60px rgba(0,0,0,.4);
+  }
+  .modal .fechar{
+    position:absolute;top:18px;right:22px;font-size:1.4rem;color:#fff;
+    background:none;border:none;cursor:pointer;
+  }
+
+  .go{display:flex;flex-direction:column;gap:16px}
+  #btnGerar{
+    font:inherit;font-size:.95rem;font-weight:600;letter-spacing:.01em;
+    background:var(--ink);color:#fff;border:none;border-radius:11px;
+    padding:14px 28px;cursor:pointer;transition:all .15s;align-self:flex-start;
+  }
+  #btnGerar:hover:not(:disabled){background:var(--blue);transform:translateY(-1px)}
+  #btnGerar:disabled{opacity:.45;cursor:default}
+  .sig{
+    display:none;width:100%;border:1.5px dotted #9aa0ab;border-radius:11px;
+    background:#F4F5F7;padding:16px 18px;font-size:.85rem;color:#6B6F7B;
+  }
+  .sigrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .sigrow:last-of-type{margin-bottom:0}
+  .sigrow .rotulo{min-width:128px;font-weight:550}
+  .sig code{
+    font-family:'SF Mono','Cascadia Code',Consolas,'Courier New',monospace;
+    font-size:.92rem;letter-spacing:.1em;color:#6B6F7B;font-weight:600;
+    border:1.5px dotted #9aa0ab;border-radius:999px;padding:3px 14px;
+    overflow-wrap:anywhere;
+  }
+  .copy{
+    font:inherit;font-size:.74rem;font-weight:600;cursor:pointer;
+    border:1px solid #9aa0ab;border-radius:999px;background:#fff;color:#6B6F7B;
+    padding:5px 14px;transition:all .15s;display:inline-flex;align-items:center;gap:6px;
+  }
+  .copy:hover{border-color:var(--blue);color:var(--blue)}
+  .copy.ok{border-color:#1E8E3E;color:#1E8E3E;background:#EAF6EE}
+  .sig small{color:#9aa0ab;display:block;margin-top:10px}
+  #msg{font-size:.82rem;color:#B42318;min-height:1.2em}
+
+  .foot{text-align:center;color:var(--muted);font-size:.74rem;margin-top:28px}
+  @media(max-width:560px){.grid{grid-template-columns:1fr}.card{padding:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="kicker">Lote · Assinatura · Unificação</div>
+    <h1>Unificador de PDF</h1>
+    <p>Preencha a capa de lote, anexe os documentos e gere um único PDF assinado.</p>
+  </div>
+
+  <!-- ============ CAPA DE LOTE ============ -->
+  <div class="card">
+    <h2><span class="dot"></span>Capa de Lote</h2>
+    <div class="grid">
+      <div class="field full">
+        <label for="empresa">Empresa</label>
+        <select id="empresa">
+          <option value="Ronda Alarmes">Ronda Alarmes</option>
+          <option value="G4">G4</option>
+        </select>
+      </div>
+      <div class="field full">
+        <label for="fornecedor">Nome do fornecedor</label>
+        <input type="text" id="fornecedor" placeholder="Razão social ou nome">
+      </div>
+      <div class="field">
+        <label for="vencimento">Data do vencimento</label>
+        <input type="date" id="vencimento">
+      </div>
+      <div class="field">
+        <label for="pagamento">Data do pagamento</label>
+        <input type="date" id="pagamento">
+      </div>
+      <div class="field">
+        <label for="valor">Valor total pago (R$)</label>
+        <input type="text" id="valor" placeholder="0,00" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="nf">Nota fiscal / Recibo</label>
+        <input type="text" id="nf" placeholder="Número do documento">
+      </div>
+      <div class="field full">
+        <label for="responsavel">Responsável pelo pagamento</label>
+        <input type="text" id="responsavel" placeholder="Nome do responsável">
+      </div>
+
+      <div class="field full">
+        <label>Tipo de pagamento</label>
+        <div class="seg">
+          <label><input type="radio" name="tipo" value="Boleto" checked><span>Boleto</span></label>
+          <label><input type="radio" name="tipo" value="Pix"><span>Pix</span></label>
+          <label><input type="radio" name="tipo" value="Dinheiro"><span>Dinheiro</span></label>
+          <label><input type="radio" name="tipo" value="Outros"><span>Outros</span></label>
+        </div>
+        <div class="cond" id="condOutros">
+          <input type="text" id="outrosTexto" placeholder="Especificar tipo de pagamento">
+        </div>
+      </div>
+
+      <div class="field full">
+        <label>Cobrança</label>
+        <div class="seg">
+          <label><input type="radio" name="cobranca" value="Única" checked><span>Única</span></label>
+          <label><input type="radio" name="cobranca" value="Recorrente"><span>Recorrente</span></label>
+          <label><input type="radio" name="cobranca" value="Parcelamento"><span>Parcelamento</span></label>
+        </div>
+        <div class="cond" id="condParcela">
+          <span class="lbl">Parcela</span>
+          <input type="number" id="parcelaAtual" min="1" placeholder="1">
+          <span class="lbl">de</span>
+          <input type="number" id="parcelaTotal" min="1" placeholder="12">
+        </div>
+        <div class="cond" id="condCompetencia">
+          <span class="lbl">Competência</span>
+          <input type="month" id="competencia">
+        </div>
+      </div>
+
+      <div class="field full">
+        <label for="obs">Observações gerais</label>
+        <textarea id="obs" rows="3" placeholder="Informações adicionais sobre o lote (opcional)"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ ARQUIVOS ============ -->
+  <div class="card">
+    <h2><span class="dot"></span>Documentos do lote</h2>
+    <div class="drop" id="drop">
+      Arraste um PDF ou um lote de PDFs para cá, ou <b>clique para selecionar</b>
+      <input type="file" id="inputPdf" accept="application/pdf" multiple hidden>
+    </div>
+    <ul class="lista" id="lista"></ul>
+    <div class="dica" id="dica">↔ Arraste os cartões com o mouse para definir a ordem de unificação</div>
+  </div>
+
+  <!-- ============ GERAÇÃO ============ -->
+  <div class="card go">
+    <h2><span class="dot"></span>Unificação</h2>
+    <button id="btnGerar">Gerar PDF unificado</button>
+    <div class="sig" id="sigBox">
+      <div class="sigrow">
+        <span class="rotulo">Assinatura digital</span>
+        <code id="sigTxt"></code>
+        <button class="copy" id="copySig" type="button">⧉ Copiar</button>
+      </div>
+      <div class="sigrow">
+        <span class="rotulo">Nome do arquivo</span>
+        <code id="fileTxt"></code>
+        <button class="copy" id="copyFile" type="button">⧉ Copiar</button>
+      </div>
+      <small>Padrão aaammddssmmhh · registrada no rodapé de todas as páginas</small>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="foot">Processamento 100% local no navegador — nenhum arquivo sai do seu computador.</div>
+</div>
+
+<!-- modal de prévia -->
+<div class="modal" id="modal">
+  <button class="fechar" title="Fechar">✕</button>
+  <img id="modalImg" alt="Prévia do PDF">
+</div>
+
+<script>
+const { PDFDocument, StandardFonts, rgb } = PDFLib;
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const AZUL   = rgb(20/255, 51/255, 168/255);
+const PRETO  = rgb(0.08, 0.09, 0.15);
+const CINZA  = rgb(0.45, 0.45, 0.47);
+const CINZA2 = rgb(0.62, 0.63, 0.66);
+
+let arquivos = []; // {nome, bytes, paginas, thumb, thumbGrande}
+
+/* ---------- assinatura digital: aaammddssmmhh (13 caracteres) ---------- */
+function gerarAssinatura(d){
+  const p = n => String(n).padStart(2,'0');
+  return String(d.getFullYear()).slice(-3)
+       + p(d.getMonth()+1) + p(d.getDate())
+       + p(d.getSeconds()) + p(d.getMinutes()) + p(d.getHours());
+}
+
+/* ---------- condicionais ---------- */
+function syncCond(){
+  const tipo = document.querySelector('input[name=tipo]:checked').value;
+  const cob  = document.querySelector('input[name=cobranca]:checked').value;
+  document.getElementById('condOutros').classList.toggle('on', tipo==='Outros');
+  document.getElementById('condParcela').classList.toggle('on', cob==='Parcelamento');
+  document.getElementById('condCompetencia').classList.toggle('on', cob==='Recorrente');
+}
+document.querySelectorAll('input[name=tipo],input[name=cobranca]')
+  .forEach(r=>r.addEventListener('change', syncCond));
+
+/* ---------- máscara de valor ---------- */
+document.getElementById('valor').addEventListener('blur', e=>{
+  let v = e.target.value.replace(/[^\d,\.]/g,'').replace(/\./g,'').replace(',', '.');
+  if(v && !isNaN(parseFloat(v)))
+    e.target.value = parseFloat(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+});
+
+/* ---------- upload ---------- */
+const drop = document.getElementById('drop');
+const inputPdf = document.getElementById('inputPdf');
+drop.addEventListener('click', ()=>inputPdf.click());
+drop.addEventListener('dragover', e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave', ()=>drop.classList.remove('over'));
+drop.addEventListener('drop', e=>{
+  e.preventDefault();drop.classList.remove('over');
+  adicionar(e.dataTransfer.files);
+});
+inputPdf.addEventListener('change', ()=>{adicionar(inputPdf.files);inputPdf.value='';});
+
+/* renderiza a 1ª página em uma imagem (prévia) */
+async function renderPrevia(bytes, larguraAlvo){
+  const pdf = await pdfjsLib.getDocument({data: bytes.slice(0)}).promise;
+  const page = await pdf.getPage(1);
+  const vp1 = page.getViewport({scale: 1});
+  const vp  = page.getViewport({scale: larguraAlvo / vp1.width});
+  const canvas = document.createElement('canvas');
+  canvas.width = vp.width; canvas.height = vp.height;
+  await page.render({canvasContext: canvas.getContext('2d'), viewport: vp}).promise;
+  const url = canvas.toDataURL('image/png');
+  pdf.destroy();
+  return url;
+}
+
+async function adicionar(fileList){
+  /* cada arquivo selecionado vira um cartão distinto na lista */
+  for(const f of fileList){
+    if(f.type!=='application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) continue;
+    const bytes = await f.arrayBuffer();
+    let paginas = 0;
+    try{
+      const doc = await PDFDocument.load(bytes,{ignoreEncryption:true});
+      paginas = doc.getPageCount();
+    }catch(err){ msg(`Não foi possível ler "${f.name}".`); continue; }
+
+    const item = {nome:f.name, bytes, paginas, thumb:null};
+    arquivos.push(item);
+    render();
+
+    /* prévia assíncrona — não trava a interface */
+    renderPrevia(bytes, 120)
+      .then(url=>{ item.thumb = url; render(); })
+      .catch(()=>{});
+  }
+}
+
+function render(){
+  const ul = document.getElementById('lista');
+  ul.innerHTML = '';
+  arquivos.forEach((a,i)=>{
+    const li = document.createElement('li');
+    li.draggable = arquivos.length > 1;
+    li.innerHTML = `
+      <span class="num">${i+1}</span>
+      ${a.thumb
+        ? `<img class="thumb" src="${a.thumb}" alt="Prévia de ${a.nome}" title="Ver prévia ampliada">`
+        : `<div class="thumb ph">carregando…</div>`}
+      <span class="info">
+        <span class="nm" title="${a.nome}">${a.nome}</span>
+        <span class="pg">${a.paginas} ${a.paginas===1?'página':'páginas'}</span>
+      </span>
+      <span class="ac">
+        <button data-a="up"   title="Mover para a esquerda" ${i===0?'disabled':''}>←</button>
+        <button data-a="down" title="Mover para a direita"  ${i===arquivos.length-1?'disabled':''}>→</button>
+        <button data-a="rm"   class="rm" title="Remover">✕</button>
+      </span>`;
+    li.querySelectorAll('button').forEach(b=>b.addEventListener('click', ev=>{
+      ev.stopPropagation();
+      const ac = b.dataset.a;
+      if(ac==='rm') arquivos.splice(i,1);
+      if(ac==='up'){[arquivos[i-1],arquivos[i]]=[arquivos[i],arquivos[i-1]];}
+      if(ac==='down'){[arquivos[i+1],arquivos[i]]=[arquivos[i],arquivos[i+1]];}
+      render();
+    }));
+    const img = li.querySelector('img.thumb');
+    if(img) img.addEventListener('click', ev=>{
+      ev.stopPropagation();
+      abrirModal(a);
+    });
+    /* arrastar com o mouse para reordenar */
+    li.addEventListener('dragstart', e=>{
+      e.dataTransfer.setData('text/plain', i);
+      li.classList.add('drag');
+    });
+    li.addEventListener('dragend', ()=>{
+      li.classList.remove('drag');
+      ul.querySelectorAll('li').forEach(x=>x.classList.remove('alvo'));
+    });
+    li.addEventListener('dragover', e=>{
+      e.preventDefault();
+      li.classList.add('alvo');
+    });
+    li.addEventListener('dragleave', ()=>li.classList.remove('alvo'));
+    li.addEventListener('drop', e=>{
+      e.preventDefault();
+      li.classList.remove('alvo');
+      const de = parseInt(e.dataTransfer.getData('text/plain'),10);
+      if(isNaN(de)||de===i) return;
+      const [mov] = arquivos.splice(de,1);
+      arquivos.splice(i,0,mov);
+      render();
+    });
+    ul.appendChild(li);
+  });
+  /* dica de reordenação só aparece em lote (2+) */
+  document.getElementById('dica').classList.toggle('on', arquivos.length > 1);
+}
+
+/* ---------- modal de prévia ampliada ---------- */
+const modal = document.getElementById('modal');
+const modalImg = document.getElementById('modalImg');
+async function abrirModal(item){
+  if(!item.thumbGrande){
+    try{ item.thumbGrande = await renderPrevia(item.bytes, 1000); }
+    catch(e){ item.thumbGrande = item.thumb; }
+  }
+  modalImg.src = item.thumbGrande;
+  modal.classList.add('on');
+}
+modal.addEventListener('click', ()=>modal.classList.remove('on'));
+
+function msg(t){ document.getElementById('msg').textContent = t || ''; }
+
+/* ---------- copiar para a área de transferência ---------- */
+function ligarCopia(botaoId, fonteId){
+  const btn = document.getElementById(botaoId);
+  btn.addEventListener('click', async ()=>{
+    const texto = document.getElementById(fonteId).textContent;
+    let ok = false;
+    try{
+      await navigator.clipboard.writeText(texto);
+      ok = true;
+    }catch(e){
+      /* fallback para contextos sem clipboard API */
+      const ta = document.createElement('textarea');
+      ta.value = texto;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try{ ok = document.execCommand('copy'); }catch(_){}
+      ta.remove();
+    }
+    if(ok){
+      const original = btn.textContent;
+      btn.textContent = '✓ Copiado';
+      btn.classList.add('ok');
+      setTimeout(()=>{ btn.textContent = original; btn.classList.remove('ok'); }, 1800);
+    }
+  });
+}
+ligarCopia('copySig','sigTxt');
+ligarCopia('copyFile','fileTxt');
+
+function dataBR(iso){
+  if(!iso) return '___/___/______';
+  const [a,m,d] = iso.split('-');
+  return `${d}/${m}/${a}`;
+}
+function compBR(iso){
+  if(!iso) return '___/______';
+  const [a,m] = iso.split('-');
+  return `${m}/${a}`;
+}
+
+/* retângulo de cantos arredondados (caminho SVG) */
+function roundRectPath(w,h,r){
+  return `M ${r} 0 L ${w-r} 0 Q ${w} 0 ${w} ${r} L ${w} ${h-r} Q ${w} ${h} ${w-r} ${h} L ${r} ${h} Q 0 ${h} 0 ${h-r} L 0 ${r} Q 0 0 ${r} 0 Z`;
+}
+
+/* ---------- geração ---------- */
+document.getElementById('btnGerar').addEventListener('click', gerar);
+
+async function gerar(){
+  msg('');
+  if(arquivos.length === 0){ msg('Adicione ao menos um PDF ao lote.'); return; }
+
+  const btn = document.getElementById('btnGerar');
+  btn.disabled = true; btn.textContent = 'Gerando…';
+
+  try{
+    const agora = new Date();
+    const assinatura = gerarAssinatura(agora);
+    const empresa = document.getElementById('empresa').value;
+
+    const tipoSel = document.querySelector('input[name=tipo]:checked').value;
+    const tipo = tipoSel === 'Outros'
+      ? 'Outros: ' + (document.getElementById('outrosTexto').value || '_______________')
+      : tipoSel;
+
+    const cobSel = document.querySelector('input[name=cobranca]:checked').value;
+    let cobranca = cobSel;
+    if(cobSel === 'Parcelamento'){
+      const pa = document.getElementById('parcelaAtual').value || '__';
+      const pt = document.getElementById('parcelaTotal').value || '__';
+      cobranca = `Parcelamento - Parcela ${pa} de ${pt}`;
+    }
+    if(cobSel === 'Recorrente'){
+      cobranca = `Recorrente - Competência ${compBR(document.getElementById('competencia').value)}`;
+    }
+
+    /* documento final */
+    const out = await PDFDocument.create();
+    const helv  = await out.embedFont(StandardFonts.Helvetica);
+    const helvB = await out.embedFont(StandardFonts.HelveticaBold);
+
+    /* ===== página 1: CAPA DE LOTE (A4, layout corporativo) ===== */
+    const capa = out.addPage([595.28, 841.89]);
+    const W = capa.getWidth();
+    const ML = 64, MR = W - 64;          // margens
+    let y = 772;
+
+    /* cabeçalho: título + empresa */
+    const titulo = 'CAPA DE LOTE';
+    const tw = helvB.widthOfTextAtSize(titulo, 21);
+    capa.drawText(titulo,{x:(W-tw)/2,y,size:21,font:helvB,color:PRETO});
+    y -= 24;
+
+    const empTxt = empresa.toUpperCase();
+    const ew = helvB.widthOfTextAtSize(empTxt, 11);
+    capa.drawText(empTxt,{x:(W-ew)/2,y,size:11,font:helvB,color:AZUL});
+    y -= 10;
+
+    const sub = 'Controle de pagamentos';
+    const sw = helv.widthOfTextAtSize(sub, 8.5);
+    capa.drawText(sub,{x:(W-sw)/2,y:y-4,size:8.5,font:helv,color:CINZA2});
+    y -= 22;
+    capa.drawLine({start:{x:ML,y},end:{x:MR,y},thickness:1.1,color:AZUL});
+    y -= 44;
+
+    /* campos — rótulo cinza, valor escuro, separador pontilhado */
+    const desenhaCampo = (rotulo, valor, x, larg) => {
+      capa.drawText(rotulo.toUpperCase(),{x,y,size:7.5,font:helvB,color:CINZA2});
+      capa.drawText(String(valor).substring(0,52),{x,y:y-17,size:12,font:helv,color:PRETO});
+      capa.drawLine({
+        start:{x,y:y-25},end:{x:x+larg,y:y-25},
+        thickness:0.8,color:CINZA2,dashArray:[0.8,2.4],dashPhase:0
+      });
+    };
+
+    const fullW = MR - ML;
+    const colW  = (fullW - 28) / 2;
+    const col2  = ML + colW + 28;
+
+    desenhaCampo('Nome do fornecedor', document.getElementById('fornecedor').value || '—', ML, fullW);
+    y -= 58;
+    desenhaCampo('Data do vencimento', dataBR(document.getElementById('vencimento').value), ML, colW);
+    desenhaCampo('Data do pagamento',  dataBR(document.getElementById('pagamento').value),  col2, colW);
+    y -= 58;
+    desenhaCampo('Valor total pago', 'R$ ' + (document.getElementById('valor').value || '0,00'), ML, colW);
+    desenhaCampo('Nota fiscal / Recibo', document.getElementById('nf').value || '—', col2, colW);
+    y -= 58;
+    desenhaCampo('Responsável pelo pagamento', document.getElementById('responsavel').value || '—', ML, fullW);
+    y -= 58;
+    desenhaCampo('Tipo de pagamento', tipo, ML, colW);
+    desenhaCampo('Cobrança', cobranca, col2, colW);
+    y -= 58;
+
+    /* observações gerais — com quebra de linha automática */
+    const obsTexto = (document.getElementById('obs').value || '—').replace(/\s+/g,' ').trim();
+    capa.drawText('OBSERVAÇÕES GERAIS',{x:ML,y,size:7.5,font:helvB,color:CINZA2});
+    const obsLinhas = [];
+    {
+      const max = 3, tam = 10.5;
+      let linha = '';
+      for(const palavra of obsTexto.split(' ')){
+        const teste = linha ? linha + ' ' + palavra : palavra;
+        if(helv.widthOfTextAtSize(teste, tam) <= fullW){ linha = teste; }
+        else{
+          obsLinhas.push(linha);
+          linha = palavra;
+          if(obsLinhas.length === max - 1) break;
+        }
+      }
+      if(linha && obsLinhas.length < max) obsLinhas.push(linha);
+    }
+    obsLinhas.forEach((l, n)=>{
+      capa.drawText(l,{x:ML,y:y-16-(n*13.5),size:10.5,font:helv,color:PRETO});
+    });
+    const obsAltura = 16 + obsLinhas.length*13.5 + 8;
+    capa.drawLine({
+      start:{x:ML,y:y-obsAltura},end:{x:MR,y:y-obsAltura},
+      thickness:0.8,color:CINZA2,dashArray:[0.8,2.4]
+    });
+    y -= obsAltura + 40;
+
+    /* ===== carimbo de assinatura digital (estilo plataforma) ===== */
+    const selLabel = 'ASSINADO ELETRONICAMENTE';
+    const selData  = agora.toLocaleDateString('pt-BR') + ' às ' + agora.toLocaleTimeString('pt-BR');
+    const codW  = helvB.widthOfTextAtSize(assinatura, 12) + 30;
+    const boxW  = Math.max(300, codW + 60);
+    const boxH  = 76;
+    const boxX  = (W - boxW) / 2;
+
+    capa.drawSvgPath(roundRectPath(boxW, boxH, 10), {
+      x:boxX, y:y, borderColor:CINZA2, borderWidth:1,
+      borderDashArray:[1,2.6]
+    });
+    const lw = helvB.widthOfTextAtSize(selLabel, 8);
+    capa.drawText(selLabel,{x:(W-lw)/2,y:y-20,size:8,font:helvB,color:CINZA});
+
+    /* código com borda pontilhada arredondada (pílula) */
+    const pillW = codW, pillH = 24;
+    const pillX = (W - pillW)/2;
+    capa.drawSvgPath(roundRectPath(pillW, pillH, 12), {
+      x:pillX, y:y-28, borderColor:CINZA2, borderWidth:1,
+      borderDashArray:[1,2.6]
+    });
+    const cw = helvB.widthOfTextAtSize(assinatura, 12);
+    capa.drawText(assinatura,{x:(W-cw)/2,y:y-44.5,size:12,font:helvB,color:CINZA});
+
+    const dw2 = helv.widthOfTextAtSize(selData, 7.5);
+    capa.drawText(selData,{x:(W-dw2)/2,y:y-66,size:7.5,font:helv,color:CINZA2});
+
+    /* ===== páginas anexadas, na ordem da lista ===== */
+    for(const a of arquivos){
+      const src = await PDFDocument.load(a.bytes,{ignoreEncryption:true});
+      const pgs = await out.copyPages(src, src.getPageIndices());
+      pgs.forEach(p=>out.addPage(p));
+    }
+
+    /* ===== rodapé em todas as páginas (cinza, pontilhado) ===== */
+    const total = out.getPageCount();
+    out.getPages().forEach((p, idx)=>{
+      const w = p.getWidth();
+      p.drawLine({
+        start:{x:40,y:34},end:{x:w-40,y:34},
+        thickness:0.7,color:CINZA2,dashArray:[0.8,2.4]
+      });
+      const esq = 'ASSINATURA DIGITAL';
+      p.drawText(esq,{x:40,y:21,size:7,font:helvB,color:CINZA2});
+      const esqW = helvB.widthOfTextAtSize(esq, 7);
+
+      /* código dentro de pílula pontilhada */
+      const cW = helvB.widthOfTextAtSize(assinatura, 8) + 16;
+      const cX = 40 + esqW + 10;
+      p.drawSvgPath(roundRectPath(cW, 15, 7.5), {
+        x:cX, y:28.5, borderColor:CINZA2, borderWidth:0.8,
+        borderDashArray:[0.8,2.2]
+      });
+      p.drawText(assinatura,{x:cX+8,y:19.5,size:8,font:helvB,color:CINZA});
+
+      const dir = `Página ${idx+1} de ${total}`;
+      const dW = helv.widthOfTextAtSize(dir, 8);
+      p.drawText(dir,{x:w-40-dW,y:20,size:8,font:helv,color:CINZA});
+    });
+
+    /* ===== nome do arquivo: PG_AAAAMMDD l FORNECEDOR l LOTE ===== */
+    const isoPg = document.getElementById('pagamento').value; // aaaa-mm-dd
+    const dataArq = isoPg
+      ? isoPg.replace(/-/g,'')
+      : `${agora.getFullYear()}${String(agora.getMonth()+1).padStart(2,'0')}${String(agora.getDate()).padStart(2,'0')}`;
+    const fornArq = (document.getElementById('fornecedor').value || 'FORNECEDOR')
+      .toUpperCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'')   // remove acentos
+      .replace(/[\\/:*?"<>|]/g,'')                        // remove caracteres inválidos
+      .trim();
+    const nomeArquivo = `PG_${dataArq} l ${fornArq} l ${assinatura}.pdf`;
+
+    /* ===== download ===== */
+    const bytes = await out.save();
+    const blob = new Blob([bytes],{type:'application/pdf'});
+    const url = URL.createObjectURL(blob);
+    const aEl = document.createElement('a');
+    aEl.href = url;
+    aEl.download = nomeArquivo;
+    aEl.click();
+    setTimeout(()=>URL.revokeObjectURL(url), 5000);
+
+    document.getElementById('sigTxt').textContent = assinatura;
+    document.getElementById('fileTxt').textContent = nomeArquivo;
+    document.getElementById('sigBox').style.display = 'block';
+  }catch(err){
+    console.error(err);
+    msg('Erro ao gerar o PDF: ' + err.message);
+  }finally{
+    btn.disabled = false; btn.textContent = 'Gerar PDF unificado';
+  }
+}
+</script>
+</body>
+</html>
